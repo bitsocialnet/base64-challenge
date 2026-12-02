@@ -83,7 +83,7 @@ const parseMaxLength = (maxLength: string | undefined): number => {
 const getChallenge = async ({
   challengeSettings,
   challengeRequestMessage
-}: GetChallengeArgsInput): Promise<ChallengeResultInput> => {
+}: GetChallengeArgsInput & { challengeSettings: CommunityChallengeSetting }): Promise<ChallengeResultInput> => {
   const publications = publicationFieldNames
     .map((fieldName) => challengeRequestMessage[fieldName])
     .filter((publication) => publication !== undefined);
@@ -111,10 +111,16 @@ const validateChallengeSettings = ({ challengeSettings }: { challengeSettings: C
   parseMaxLength(challengeSettings.options?.[MAX_LENGTH_OPTION]);
 };
 
-function ChallengeFileFactory(_args: { challengeSettings: CommunityChallengeSetting }): ChallengeFileInput {
+function ChallengeFileFactory({ challengeSettings }: { challengeSettings: CommunityChallengeSetting }): ChallengeFileInput {
   // Never throws: the factory runs on load as well as on edit, so a throw here would fail community startup
   // rather than the offending edit.
-  return { getChallenge, optionInputs, type, description, validateChallengeSettings };
+  return {
+    getChallenge: (args) => getChallenge({ ...args, challengeSettings }),
+    optionInputs,
+    type,
+    description,
+    validateChallengeSettings: (args) => validateChallengeSettings({ ...args, challengeSettings })
+  };
 }
 
 export { description, optionInputs, getChallenge, validateChallengeSettings };

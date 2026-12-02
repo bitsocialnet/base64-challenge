@@ -1,3 +1,4 @@
+import Logger from "@pkcprotocol/pkc-logger";
 import { describe, expect, it } from "vitest";
 import base64Challenge, {
   MAX_LENGTH_OPTION,
@@ -6,6 +7,8 @@ import base64Challenge, {
   validateChallengeSettings
 } from "../src/base64-challenge.js";
 import type { ChallengeResultInput, CommunityChallengeSetting, GetChallengeArgsInput } from "../src/types.js";
+
+const log = Logger({ namespace: "base64-challenge:test" });
 
 const DEFAULT_ERROR =
   "Embedded base64 data and data: URIs aren't allowed. Upload the file to a media host and post the link instead.";
@@ -84,10 +87,10 @@ const runChallenge = async <K extends PublicationType>(params: {
 }): Promise<Extract<ChallengeResultInput, { success: boolean }>> => {
   const settings = params.settings ?? buildSettings();
   const result = await base64Challenge({ challengeSettings: settings }).getChallenge({
-    challengeSettings: settings,
     challengeRequestMessage: { [params.publicationType]: params.publication } as unknown as ChallengeRequestMessage,
     challengeIndex: 0,
-    community: {} as unknown as GetChallengeArgsInput["community"]
+    community: {} as unknown as GetChallengeArgsInput["community"],
+    log
   });
   if (!("success" in result)) throw new Error("Expected a challenge result");
   return result;
@@ -200,10 +203,10 @@ describe("getChallenge", () => {
   it("fails when the request carries no publication", async () => {
     const settings = buildSettings();
     const result = await base64Challenge({ challengeSettings: settings }).getChallenge({
-      challengeSettings: settings,
       challengeRequestMessage: {} as unknown as ChallengeRequestMessage,
       challengeIndex: 0,
-      community: {} as unknown as GetChallengeArgsInput["community"]
+      community: {} as unknown as GetChallengeArgsInput["community"],
+      log
     });
     expect(result).toEqual({ success: false, error: "Could not derive publication from challenge request." });
   });
