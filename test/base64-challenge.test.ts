@@ -1,4 +1,4 @@
-import Logger from "@pkcprotocol/pkc-logger";
+import Logger, { createLogger } from "@pkcprotocol/pkc-logger";
 import { describe, expect, it } from "vitest";
 import base64Challenge, {
   MAX_LENGTH_OPTION,
@@ -8,7 +8,7 @@ import base64Challenge, {
 } from "../src/base64-challenge.js";
 import type { ChallengeResultInput, CommunityChallengeSetting, GetChallengeArgsInput } from "../src/types.js";
 
-const log = Logger({ namespace: "base64-challenge:test" });
+const log = createLogger({ namespace: "base64-challenge:test" });
 
 const DEFAULT_ERROR =
   "Embedded base64 data and data: URIs aren't allowed. Upload the file to a media host and post the link instead.";
@@ -86,7 +86,7 @@ const runChallenge = async <K extends PublicationType>(params: {
   publication: Publication<K>;
 }): Promise<Extract<ChallengeResultInput, { success: boolean }>> => {
   const settings = params.settings ?? buildSettings();
-  const result = await base64Challenge({ challengeSettings: settings }).getChallenge({
+  const result = await base64Challenge({ log, challengeSettings: settings }).getChallenge({
     challengeRequestMessage: { [params.publicationType]: params.publication } as unknown as ChallengeRequestMessage,
     challengeIndex: 0,
     community: {} as unknown as GetChallengeArgsInput["community"],
@@ -101,7 +101,7 @@ const runComment = (comment: Partial<Publication<"comment">>, settings?: Communi
 
 describe("the challenge file", () => {
   it("returns the hooks pkc-js expects", () => {
-    const challengeFile = base64Challenge({ challengeSettings: buildSettings() });
+    const challengeFile = base64Challenge({ log, challengeSettings: buildSettings() });
     expect(challengeFile.type).toBe("text/plain");
     expect(challengeFile.description).toBe(description);
     expect(challengeFile.optionInputs).toBe(optionInputs);
@@ -115,11 +115,44 @@ describe("the challenge file", () => {
   });
 
   it("does not throw on a config validateChallengeSettings would reject", () => {
-    expect(() => base64Challenge({ challengeSettings: buildSettings({ maxLength: "nope" }) })).not.toThrow();
+    expect(() => base64Challenge({ log, challengeSettings: buildSettings({ maxLength: "nope" }) })).not.toThrow();
   });
 });
 
 describe("getChallenge", () => {
+  it("logs sanitized rejection reasons through the request logger and stays quiet on success", async () => {
+    const namespace = "base64-challenge:verification";
+    const requestLog = createLogger({ namespace, tags: { challengeIndex: "2" } });
+    const check = (settings: CommunityChallengeSetting, comment?: Publication<"comment">) =>
+      base64Challenge({ challengeSettings: settings, log }).getChallenge({
+        challengeRequestMessage: (comment ? { comment } : {}) as ChallengeRequestMessage,
+        challengeIndex: 2,
+        community: {} as GetChallengeArgsInput["community"],
+        log: requestLog
+      });
+    const previous = process.env.DEBUG;
+    Logger.enable(namespace);
+    try {
+      await check(buildSettings(), buildComment({ content: "private text" }));
+      expect(requestLog.getLogs().entries).toHaveLength(0);
+      await check(buildSettings({ error: "secret message" }), buildComment({ content: DATA_URI_IMAGE }));
+      await check(buildSettings(), buildComment({ content: base64OfLength(600) }));
+      await check(buildSettings({ maxLength: "secret setting" }), buildComment());
+      await check(buildSettings());
+      const entries = requestLog.getLogs().entries;
+      expect(entries.map((entry) => entry.msg)).toEqual([
+        "Rejected embedded dataUri of length 4000",
+        "Rejected embedded base64Run of length 600",
+        "Rejected publication with invalid maxLength setting",
+        "Missing publication in challenge request"
+      ]);
+      for (const entry of entries) expect(entry.tags).toEqual({ challengeIndex: "2" });
+    } finally {
+      if (previous) Logger.enable(previous);
+      else Logger.disable();
+    }
+  });
+
   it("passes an ordinary comment, signature and key included", async () => {
     const result = await runComment({
       title: "A normal post",
@@ -202,7 +235,7 @@ describe("getChallenge", () => {
 
   it("fails when the request carries no publication", async () => {
     const settings = buildSettings();
-    const result = await base64Challenge({ challengeSettings: settings }).getChallenge({
+    const result = await base64Challenge({ log, challengeSettings: settings }).getChallenge({
       challengeRequestMessage: {} as unknown as ChallengeRequestMessage,
       challengeIndex: 0,
       community: {} as unknown as GetChallengeArgsInput["community"],
@@ -215,7 +248,7 @@ describe("getChallenge", () => {
 describe("validateChallengeSettings", () => {
   it.each([undefined, "128", "512", "4096"])("accepts maxLength %s", (maxLength) => {
     expect(() =>
-      validateChallengeSettings({ challengeSettings: buildSettings(maxLength === undefined ? {} : { maxLength }) })
+      validateChallengeSettings({ log, challengeSettings: buildSettings(maxLength === undefined ? {} : { maxLength }) })
     ).not.toThrow();
   });
 
@@ -226,6 +259,6 @@ describe("validateChallengeSettings", () => {
     ["12.5", /must be a whole number/],
     ["127", /the minimum is 128/]
   ])("rejects maxLength %j", (maxLength, message) => {
-    expect(() => validateChallengeSettings({ challengeSettings: buildSettings({ maxLength }) })).toThrow(message);
+    expect(() => validateChallengeSettings({ log, challengeSettings: buildSettings({ maxLength }) })).toThrow(message);
   });
 });

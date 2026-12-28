@@ -31,7 +31,13 @@ Every publication carries base64 its author did not choose, an 88-character sign
 
 Clients should not render `data:` URIs from publications either. This challenge keeps them off the community. It does not make rendering them safe.
 
+## Rejection logs
+
+With pkc-js 0.0.165 or newer, the challenge uses the logger supplied for each request. When its namespace is enabled, a rejection records the detected kind and length, a missing publication, or an invalid length setting. The log omits publication text, answers, option values and custom messages. Accepted publications produce no challenge log entry.
+
 ## Install
+
+Use pkc-js 0.0.165 or newer on the community node.
 
 ### With bitsocial-cli
 
