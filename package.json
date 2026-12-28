@@ -52,6 +52,10 @@
     }
   },
   "overrides": {
+    "@pkcprotocol/pkc-js": {
+      "node-forge": "1.5.0",
+      "probe-image-size": "7.5.0"
+    },
     "protobufjs": "7.6.6"
   },
   "repository": {
