@@ -82,12 +82,14 @@ const parseMaxLength = (maxLength: string | undefined): number => {
 
 const getChallenge = async ({
   challengeSettings,
-  challengeRequestMessage
+  challengeRequestMessage,
+  log
 }: GetChallengeArgsInput & { challengeSettings: CommunityChallengeSetting }): Promise<ChallengeResultInput> => {
   const publications = publicationFieldNames
     .map((fieldName) => challengeRequestMessage[fieldName])
     .filter((publication) => publication !== undefined);
   if (!publications.length) {
+    log("Missing publication in challenge request");
     return { success: false, error: "Could not derive publication from challenge request." };
   }
 
@@ -97,21 +99,26 @@ const getChallenge = async ({
   try {
     maxLength = parseMaxLength(challengeSettings?.options?.[MAX_LENGTH_OPTION]);
   } catch (e) {
+    log("Rejected publication with invalid maxLength setting");
     return { success: false, error: `Invalid base64 challenge settings: ${(e as Error).message}` };
   }
 
-  if (findBase64InValue(publications, maxLength)) {
+  const finding = findBase64InValue(publications, maxLength);
+  if (finding) {
+    log(`Rejected embedded ${finding.kind} of length ${finding.length}`);
     return { success: false, error: challengeSettings?.options?.["error"] || DEFAULT_ERROR };
   }
   return { success: true };
 };
 
+type SettingsArgs = { challengeSettings: CommunityChallengeSetting; log: GetChallengeArgsInput["log"] };
+
 // Sync and no network, per docs/protocol/challenge-authoring.md in pkc-js: it runs on every community start.
-const validateChallengeSettings = ({ challengeSettings }: { challengeSettings: CommunityChallengeSetting }): void => {
+const validateChallengeSettings = ({ challengeSettings }: SettingsArgs): void => {
   parseMaxLength(challengeSettings.options?.[MAX_LENGTH_OPTION]);
 };
 
-function ChallengeFileFactory({ challengeSettings }: { challengeSettings: CommunityChallengeSetting }): ChallengeFileInput {
+function ChallengeFileFactory({ challengeSettings }: SettingsArgs): ChallengeFileInput {
   // Never throws: the factory runs on load as well as on edit, so a throw here would fail community startup
   // rather than the offending edit.
   return {
